@@ -392,6 +392,12 @@ export const COPY = {
     zh: '填写最小投稿信息，生成可直接提交到 catalog 仓库的 YAML 文件。',
     en: 'Fill in the minimum submission fields and generate a YAML file for the catalog repository.',
   },
+  submitReset: { zh: '重置已填内容', en: 'Reset form' },
+  submitResetConfirm: {
+    zh: '确认清空已填写的表单和已选插件成员？此操作无法撤销。',
+    en: 'Clear every entered field and selected member? This cannot be undone.',
+  },
+  submitResetConfirmAction: { zh: '确认重置', en: 'Reset' },
   submitBasics: { zh: '基础信息', en: 'Basics' },
   submitOwner: { zh: 'GitHub 登录名', en: 'GitHub login' },
   submitOwnerHint: { zh: '作为整合包目录的 owner', en: 'Used as the suite directory owner' },

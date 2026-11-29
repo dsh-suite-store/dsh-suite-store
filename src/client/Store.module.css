@@ -2443,6 +2443,45 @@
   max-height: min(820px, 100%);
 }
 
+.submissionHeaderActions {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.submissionResetButton {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.submissionResetConfirm {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1, #eef0f3);
+  background: var(--dsw-alias-bg-layer-2, #f7f8fa);
+}
+
+.submissionResetConfirmText {
+  flex: 1 1 auto;
+  color: var(--dsw-alias-label-secondary, #5f6775);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.submissionResetConfirmActions {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 8px;
+}
+
 .submissionBody {
   gap: 18px;
 }
@@ -2690,6 +2729,16 @@
 }
 
 @media (max-width: 720px) {
+  .submissionResetConfirm {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .submissionResetConfirmActions {
+    justify-content: flex-end;
+    width: 100%;
+  }
+
   .submissionGrid {
     grid-template-columns: 1fr;
   }

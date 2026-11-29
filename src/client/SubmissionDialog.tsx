@@ -12,6 +12,13 @@ import type { ReactNode } from 'react'
 import type { LocalizedText } from '../catalog/types.ts'
 import type { CuratedMember } from '../submission/curated.ts'
 import {
+  clearSubmissionDraft,
+  emptySubmissionDraft,
+  loadSubmissionDraft,
+  saveSubmissionDraft,
+  submissionDraftStorage,
+} from '../submission/draft-cache.ts'
+import {
   SUBMISSION_MAX_MEMBERS,
   SUBMISSION_LOCALIZED_TEXT_MAX,
   submissionFilename,
@@ -29,6 +36,9 @@ import { Button, Input } from './ui.tsx'
 import css from './Store.module.css'
 
 const CONTRIBUTING_URL = 'https://github.com/dsh-suite-store/dsh-suite-store-catalog/blob/main/CONTRIBUTING.md'
+
+/** Selection state only needs the stable submission coordinate. */
+type SelectedMember = Pick<CuratedMember, 'key'>
 
 /** Props of the submission dialog. */
 export interface SubmissionDialogProps {
@@ -112,16 +122,12 @@ function MemberRow(props: {
 export function SubmissionDialog(props: SubmissionDialogProps): ReactNode {
   const { locale, categories, categoryLabels, loadInstalled, search, onClose } = props
   const categoryIds = useMemo(() => Object.keys(categories), [categories])
-  const [draft, setDraft] = useState<SubmissionDraft>({
-    owner: '',
-    id: '',
-    version: '1.0.0',
-    title: { en: '', zh: '' },
-    summary: { en: '', zh: '' },
-    category: '',
-    members: [],
-  })
-  const [selected, setSelected] = useState<CuratedMember[]>([])
+  const storage = useMemo(() => submissionDraftStorage(), [])
+  const [initialDraft] = useState<SubmissionDraft>(() => loadSubmissionDraft(storage) ?? emptySubmissionDraft())
+  const [draft, setDraft] = useState<SubmissionDraft>(initialDraft)
+  const [selected, setSelected] = useState<SelectedMember[]>(
+    () => initialDraft.members.map((key) => ({ key })),
+  )
   const [installed, setInstalled] = useState<CuratedMember[] | undefined>(undefined)
   const [installedError, setInstalledError] = useState<string | undefined>(undefined)
   const [query, setQuery] = useState('')
@@ -129,7 +135,9 @@ export function SubmissionDialog(props: SubmissionDialogProps): ReactNode {
   const [searching, setSearching] = useState(false)
   const [searchError, setSearchError] = useState<string | undefined>(undefined)
   const [attempted, setAttempted] = useState(false)
+  const [confirmingReset, setConfirmingReset] = useState(false)
   const sheetRef = useRef<HTMLDivElement>(null)
+  const suppressNextCacheWrite = useRef(false)
 
   const selectedKeys = useMemo(() => new Set(selected.map((member) => member.key)), [selected])
   const installedKeys = useMemo(() => new Set((installed ?? []).map((member) => member.key)), [installed])
@@ -139,6 +147,17 @@ export function SubmissionDialog(props: SubmissionDialogProps): ReactNode {
     [draft, selected],
   )
   const issues = useMemo(() => validateDraft(fullDraft, categoryIds), [fullDraft, categoryIds])
+
+  // Every edit and member toggle goes through `fullDraft`, so this one effect
+  // is the single source of truth for the saved state. The explicit reset and
+  // successful generation paths clear it below; closing the sheet never does.
+  useEffect(() => {
+    if (suppressNextCacheWrite.current) {
+      suppressNextCacheWrite.current = false
+      return
+    }
+    saveSubmissionDraft(storage, fullDraft)
+  }, [storage, fullDraft])
 
   useEffect(() => {
     let live = true
@@ -254,6 +273,19 @@ export function SubmissionDialog(props: SubmissionDialogProps): ReactNode {
     setSelected((current) => current.filter((member) => member.key !== key))
   }
 
+  const reset = (): void => {
+    clearSubmissionDraft(storage)
+    suppressNextCacheWrite.current = true
+    setDraft(emptySubmissionDraft())
+    setSelected([])
+    setQuery('')
+    setResults([])
+    setSearching(false)
+    setSearchError(undefined)
+    setAttempted(false)
+    setConfirmingReset(false)
+  }
+
   const errorsFor = (field: DraftIssue['field']): DraftIssue[] =>
     attempted ? issues.filter((issue) => issue.field === field) : []
 
@@ -273,6 +305,7 @@ export function SubmissionDialog(props: SubmissionDialogProps): ReactNode {
       return
     }
     downloadText(submissionFilename(fullDraft), submissionYaml(fullDraft))
+    clearSubmissionDraft(storage)
   }
 
   const candidates = queryActive ? results : installed ?? []
@@ -293,16 +326,46 @@ export function SubmissionDialog(props: SubmissionDialogProps): ReactNode {
             <h2 className={css.dialogTitle}>{copy('submitTitle', locale)}</h2>
             <p className={css.sub}>{copy('submitIntro', locale)}</p>
           </div>
-          <button
-            type="button"
-            className={css.closeButton}
-            onClick={onClose}
-            aria-label={copy('close', locale)}
-            title={copy('close', locale)}
-          >
-            <span aria-hidden>×</span>
-          </button>
+          <div className={css.submissionHeaderActions}>
+            <button
+              type="button"
+              className={css.closeButton}
+              onClick={onClose}
+              aria-label={copy('close', locale)}
+              title={copy('close', locale)}
+            >
+              <span aria-hidden>×</span>
+            </button>
+            <Button
+              tone="ghost"
+              className={css.submissionResetButton}
+              onClick={() => setConfirmingReset(true)}
+              title={copy('submitReset', locale)}
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden>
+                <path d="M3.2 5.1A5.2 5.2 0 1 1 2.8 9" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+                <path d="M2.8 2.8v2.7h2.7" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span>{copy('submitReset', locale)}</span>
+            </Button>
+          </div>
         </header>
+
+        {confirmingReset ? (
+          <div
+            className={css.submissionResetConfirm}
+            role="alertdialog"
+            aria-labelledby="submission-reset-confirm-message"
+          >
+            <span id="submission-reset-confirm-message" className={css.submissionResetConfirmText}>
+              {copy('submitResetConfirm', locale)}
+            </span>
+            <div className={css.submissionResetConfirmActions}>
+              <Button tone="secondary" onClick={() => setConfirmingReset(false)}>{copy('cancel', locale)}</Button>
+              <Button tone="danger" onClick={reset}>{copy('submitResetConfirmAction', locale)}</Button>
+            </div>
+          </div>
+        ) : null}
 
         <div className={[css.dialogBody, css.submissionBody].join(' ')}>
           <section className={css.submissionSection}>
