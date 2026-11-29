@@ -69,6 +69,14 @@ const API_BASE = '/dsh-suite-store/api'
 /** The public repository behind this plugin. */
 export const STORE_REPOSITORY_URL = 'https://github.com/dsh-suite-store/dsh-suite-store'
 
+/** Compact a large count like the marketplace: 999, 8.7k, 3.6M. */
+export function formatCompactCount(count: number): string {
+  if (!Number.isFinite(count) || count < 0) return '0'
+  if (count < 1000) return String(Math.trunc(count))
+  if (count < 1_000_000) return `${(count / 1000).toFixed(1).replace(/\.0$/u, '')}k`
+  return `${(count / 1_000_000).toFixed(1).replace(/\.0$/u, '')}M`
+}
+
 /** The linked plugin identity shown under the page title. */
 export function pluginIdentity(locale: Locale): string {
   return t('pluginIdentity', locale)

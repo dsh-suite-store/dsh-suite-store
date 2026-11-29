@@ -20,13 +20,13 @@ import { useMemo } from 'react'
 import type { ReactNode } from 'react'
 
 import type { BundleCard, LocalizedText } from '../catalog/types.ts'
-import { warningCapabilities } from '../catalog/types.ts'
+import { memberMetricSummary, warningCapabilities } from '../catalog/types.ts'
 import type { OperationKind } from '../install/operation.ts'
-import { capabilitySentence, installedCount, installState, needsWarning, text } from './store-data.ts'
+import { capabilitySentence, formatCompactCount, installedCount, installState, needsWarning, text } from './store-data.ts'
 import { fill, t as copy } from './copy.ts'
 import type { Locale } from './copy.ts'
 import { BundleIcon } from './BundleIcon.tsx'
-import { Button, Icon, formatDate } from './ui.tsx'
+import { Button, Icon } from './ui.tsx'
 import css from './Store.module.css'
 
 /** Props of a card. */
@@ -93,7 +93,8 @@ export function BundleCardView(props: BundleCardViewProps): ReactNode {
   // the set of tags that raise it lives in one place (`WARNING_CAPABILITIES`,
   // §8.2) rather than being re-listed here where a tag can be forgotten.
   const risky = warningCapabilities(card).length > 0
-
+  const starTotal = useMemo(() => memberMetricSummary(card.members, 'stars').total, [card.members])
+  const downloadTotal = useMemo(() => memberMetricSummary(card.members, 'downloads').total, [card.members])
   return (
     <article
       className={[
@@ -185,10 +186,19 @@ export function BundleCardView(props: BundleCardViewProps): ReactNode {
 
       <div className={css.meta}>
         <span>{fill('cardMembers', locale, { count: card.memberCount })}</span>
-        {/* Dropped entirely when the date cannot be read: the template alone
-            renders "Updated " with nothing after it. */}
-        {shortOf(card.updatedAt, locale) === '' ? null : (
-          <span className={css.metaDot}>{fill('cardUpdated', locale, { date: shortOf(card.updatedAt, locale) })}</span>
+        {downloadTotal === null ? null : (
+          <span className={css.metaStat} title={copy('totalDownloads', locale)}>
+            <span aria-hidden>↓</span>
+            {formatCompactCount(downloadTotal)}
+          </span>
+        )}
+        {starTotal === null ? null : (
+          <span className={css.metaStat} title={copy('totalStars', locale)}>
+            <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M6 1.2l1.5 3 3.3.5-2.4 2.3.6 3.3L6 8.75 3 10.3l.6-3.3L1.2 4.7l3.3-.5z" fill="currentColor" />
+            </svg>
+            {formatCompactCount(starTotal)}
+          </span>
         )}
         <span className={css.metaDot}>{fill('cardOwner', locale, { owner: card.owner })}</span>
       </div>
@@ -339,21 +349,6 @@ function SuiteManifest({ card, installed }: { card: BundleCard; installed: Reado
   )
 }
 
-/**
- * A card's date, or an empty string when it cannot be parsed.
- *
- * Goes through `formatDate`'s shared, cached formatter rather than building a
- * new `Intl.DateTimeFormat` per card per render, and asks it for a short form.
- * An invalid stamp still yields `''`, which the caller uses to drop the whole
- * meta item instead of printing "Updated" with no date after it.
- */
-function shortOf(iso: string, locale: Locale): string {
-  // `formatDate` returns the raw text when the stamp is unparseable, which is
-  // right for a banner but wrong here: "Updated <garbage>" is worse than no
-  // meta item. The caller drops the item when this is empty.
-  const formatted = formatDate(iso, locale, { short: true })
-  return formatted === iso ? '' : formatted
-}
 
 /** The hover text on the permission badge: what the bundle actually asks for. */
 function capabilityTitle(card: BundleCard, locale: Locale): string {

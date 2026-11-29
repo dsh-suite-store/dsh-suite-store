@@ -63,6 +63,16 @@ export interface BundleMember {
   npm?: string
   /** GitHub star count at catalog build time; absent when unknown. */
   stars?: number
+  /** When the upstream index last checked the star count. */
+  starsCheckedAt?: string
+  /** npm downloads over the upstream measurement window; absent when unknown. */
+  downloads?: number
+  /** Inclusive start date of the upstream download window. */
+  downloadsStart?: string
+  /** Inclusive end date of the upstream download window. */
+  downloadsEnd?: string
+  /** When the upstream index last checked the download count. */
+  downloadsCheckedAt?: string
   /**
    * The dsh versions the package itself says it supports, read from its npm
    * `engines.dsh` at catalog build time.
@@ -307,6 +317,11 @@ function asNullableString(value: unknown, path: string): string | null {
  * "the version the author tested", and `needsBuildApproval` drives the consent
  * prompt. Absence still means `false`, so older documents keep parsing.
  */
+function asOptionalString(value: unknown, path: string): string | undefined {
+  if (value === undefined || value === null) return undefined
+  return asString(value, path)
+}
+
 function asOptionalBoolean(value: unknown, path: string): boolean {
   if (value === undefined) return false
   if (typeof value !== 'boolean') throw new CatalogFormatError('expected a boolean', path)
@@ -353,7 +368,20 @@ function asMember(value: unknown, path: string): BundleMember {
   if (repo !== undefined) member.repo = repo
   const npm = asOptionalHttps(record.npm, `${path}.npm`)
   if (npm !== undefined) member.npm = npm
-  if (record.stars !== undefined) member.stars = asFiniteNumber(record.stars, `${path}.stars`)
+  if (record.stars !== undefined && record.stars !== null) {
+    member.stars = asFiniteNumber(record.stars, `${path}.stars`)
+  }
+  const starsCheckedAt = asOptionalString(record.starsCheckedAt, `${path}.starsCheckedAt`)
+  if (starsCheckedAt !== undefined) member.starsCheckedAt = starsCheckedAt
+  if (record.downloads !== undefined && record.downloads !== null) {
+    member.downloads = asFiniteNumber(record.downloads, `${path}.downloads`)
+  }
+  const downloadsStart = asOptionalString(record.downloadsStart, `${path}.downloadsStart`)
+  if (downloadsStart !== undefined) member.downloadsStart = downloadsStart
+  const downloadsEnd = asOptionalString(record.downloadsEnd, `${path}.downloadsEnd`)
+  if (downloadsEnd !== undefined) member.downloadsEnd = downloadsEnd
+  const downloadsCheckedAt = asOptionalString(record.downloadsCheckedAt, `${path}.downloadsCheckedAt`)
+  if (downloadsCheckedAt !== undefined) member.downloadsCheckedAt = downloadsCheckedAt
   if (record.engines !== undefined) {
     const engines = asRecord(record.engines, `${path}.engines`)
     const dsh = engines['dsh']
@@ -908,9 +936,31 @@ export interface FilterOptions {
  * (`hotness === null`) scores 0 here but is NOT filtered — "we have no
  * popularity signal" must not look like "unpopular".
  */
-export function recommendationScore(card: BundleCard): number {
-  const hotness = card.score.hotness ?? 0
-  return hotness * Math.exp(-card.score.freshnessDays / 90) * card.score.coverage
+export type MemberMetric = 'stars' | 'downloads'
+
+export interface MemberMetricSummary {
+  total: number | null
+  average: number | null
+  count: number
+}
+
+/**
+ * Sum and average one popularity metric across the members that actually have
+ * it. Missing, null, negative and non-finite values are excluded from both the
+ * numerator and denominator; zero remains a measured value.
+ */
+export function memberMetricSummary(members: readonly BundleMember[], metric: MemberMetric): MemberMetricSummary {
+  let total = 0
+  let count = 0
+  for (const member of members) {
+    const value = member[metric]
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) continue
+    total += value
+    count += 1
+  }
+  return count === 0
+    ? { total: null, average: null, count: 0 }
+    : { total, average: total / count, count }
 }
 
 /**
@@ -1004,24 +1054,27 @@ export function selectBundles(
       case 'members':
         return b.memberCount - a.memberCount || byId(a, b)
       case 'hottest':
-        // §5.6: `coverage < 0.5` does not take part in "hottest". A bundle
-        // whose hotness comes from one measured member out of six is not
-        // hotter than one measured across all of them — it is less known.
-        // Ranking them together let a single popular dependency lift an
-        // otherwise unmeasured suite to the top.
-        if (hottestRank(a) !== hottestRank(b)) return hottestRank(b) - hottestRank(a)
-        return byId(a, b)
+        return compareMemberMetric(a, b, 'downloads', byId)
       case 'recommended':
       default:
-        return recommendationScore(b) - recommendationScore(a) || byId(a, b)
+        return compareMemberMetric(a, b, 'stars', byId)
     }
   })
 }
 
-/** The weight `hottest` sorts by, with §5.6's coverage floor applied. */
-function hottestRank(card: BundleCard): number {
-  if (card.score.coverage < 0.5) return 0
-  return card.score.hotness ?? 0
+/** Compare two bundles by a member metric average; no measured members sort last. */
+function compareMemberMetric(
+  left: BundleCard,
+  right: BundleCard,
+  metric: MemberMetric,
+  tieBreak: (a: BundleCard, b: BundleCard) => number,
+): number {
+  const leftRank = memberMetricSummary(left.members, metric).average
+  const rightRank = memberMetricSummary(right.members, metric).average
+  if (leftRank === null && rightRank === null) return tieBreak(left, right)
+  if (leftRank === null) return 1
+  if (rightRank === null) return -1
+  return rightRank - leftRank || tieBreak(left, right)
 }
 
 /** Capability tags the card surfaces as a warning badge (§8.2). */

@@ -539,12 +539,10 @@ export function StorePage({ store, locale, initialQuery }: StorePageProps): Reac
           </div>
         )}
 
-        {/* §5.6: both orders below the default sort are driven by member
-            hotness, and "推荐" multiplies it too. The note is not decoration —
-            without it "最热" reads as "most installed", which D26 says v1 does
-            not track at all. */}
-        {filters.sort === 'hottest' || (filters.sort ?? 'recommended') === 'recommended' ? (
-          <div className={css.sortNote}>{copy('hotnessNote', locale)}</div>
+        {(filters.sort ?? 'recommended') === 'recommended' ? (
+          <div className={css.sortNote}>{copy('sortStarsNote', locale)}</div>
+        ) : filters.sort === 'hottest' ? (
+          <div className={css.sortNote}>{copy('sortDownloadsNote', locale)}</div>
         ) : null}
 
         {state.capabilities?.installable === false ? (

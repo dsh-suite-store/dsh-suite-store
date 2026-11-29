@@ -13,11 +13,12 @@ import { describe, expect, it } from 'vitest'
 import {
   CatalogFormatError,
   localized,
+  memberMetricSummary,
   parseCatalogIndex,
-  recommendationScore,
   selectBundles,
   warningCapabilities,
   type BundleCard,
+  type BundleMember,
 } from '../src/catalog/types.ts'
 
 const fixture = (name: string): string =>
@@ -57,6 +58,18 @@ function card(overrides: Partial<BundleCard> = {}): BundleCard {
   }
 }
 
+function member(key: string, overrides: Partial<BundleMember> = {}): BundleMember {
+  return {
+    key,
+    id: `npm:${key}`,
+    name: key,
+    version: '1.0.0',
+    pinned: true,
+    spec: `npm:${key}@1.0.0`,
+    ...overrides,
+  }
+}
+
 describe('parseCatalogIndex', () => {
   it('accepts the catalog the data repository emits', () => {
     expect(index.format).toBe(1)
@@ -75,6 +88,28 @@ describe('parseCatalogIndex', () => {
     expect(worklog.id).toBe('git:0x7A7A6572/dsh-forge-studio#packages/plugin-daily-log')
     expect(worklog.version).toBeNull()
     expect(worklog.pinned).toBe(false)
+  })
+
+  it('reads member popularity totals and their provenance timestamps', () => {
+    const withStats = structuredClone(rawIndex) as {
+      bundles: Array<{ members: Array<Record<string, unknown>> }>
+    }
+    Object.assign(withStats.bundles[0]!.members[0]!, {
+      stars: 0,
+      starsCheckedAt: '2026-11-29T03:37:56.021Z',
+      downloads: 0,
+      downloadsStart: '2026-10-30',
+      downloadsEnd: '2026-11-28',
+      downloadsCheckedAt: '2026-11-29',
+    })
+
+    const parsed = parseCatalogIndex(withStats).bundles[0]!.members[0]!
+    expect(parsed.stars).toBe(0)
+    expect(parsed.starsCheckedAt).toBe('2026-11-29T03:37:56.021Z')
+    expect(parsed.downloads).toBe(0)
+    expect(parsed.downloadsStart).toBe('2026-10-30')
+    expect(parsed.downloadsEnd).toBe('2026-11-28')
+    expect(parsed.downloadsCheckedAt).toBe('2026-11-29')
   })
 
   it('reads a category table whose secondaries carry display order', () => {
@@ -249,18 +284,24 @@ describe('localized', () => {
   })
 })
 
-describe('recommendationScore', () => {
-  it('decays with age and damps by coverage', () => {
-    const fresh = card({ score: { hotness: 100, freshnessDays: 0, coverage: 1 } })
-    const old = card({ score: { hotness: 100, freshnessDays: 90, coverage: 1 } })
-    expect(recommendationScore(fresh)).toBeCloseTo(100, 5)
-    expect(recommendationScore(old)).toBeCloseTo(100 * Math.exp(-1), 5)
-    expect(recommendationScore(card({ score: { hotness: 100, freshnessDays: 0, coverage: 0.5 } })))
-      .toBeCloseTo(50, 5)
+describe('memberMetricSummary', () => {
+  it('sums and averages only valid member values', () => {
+    const members = [
+      member('one', { stars: 100, downloads: 0 }),
+      member('two', { stars: 20, downloads: 300 }),
+      member('missing', { stars: null as unknown as number, downloads: null as unknown as number }),
+      member('invalid', { stars: Number.NaN, downloads: -1 }),
+    ]
+
+    expect(memberMetricSummary(members, 'stars')).toEqual({ total: 120, average: 60, count: 2 })
+    expect(memberMetricSummary(members, 'downloads')).toEqual({ total: 300, average: 150, count: 2 })
   })
 
-  it('treats unknown hotness as zero rather than dropping the card', () => {
-    expect(recommendationScore(card({ score: { hotness: null, freshnessDays: 0, coverage: 0 } }))).toBe(0)
+  it('keeps zero as a measured value and distinguishes it from no data', () => {
+    expect(memberMetricSummary([member('zero', { stars: 0, downloads: 0 })], 'stars'))
+      .toEqual({ total: 0, average: 0, count: 1 })
+    expect(memberMetricSummary([member('missing')], 'downloads'))
+      .toEqual({ total: null, average: null, count: 0 })
   })
 })
 
@@ -335,21 +376,24 @@ describe('selectBundles', () => {
       .toEqual(['newer', 'older'])
   })
 
-  it('ranks by hotness, and keeps unmeasured bundles at the bottom', () => {
-    const hot = card({ id: 'hot', score: { hotness: 90, freshnessDays: 0, coverage: 1 } })
-    const warm = card({ id: 'warm', score: { hotness: 10, freshnessDays: 0, coverage: 1 } })
-    const noData = card({ id: 'nodata', score: { hotness: null, freshnessDays: 0, coverage: 0 } })
-    expect(selectBundles([warm, noData, hot], { sort: 'hottest' }).map((item) => item.id))
-      .toEqual(['hot', 'warm', 'nodata'])
+  it('ranks recommended bundles by average member stars', () => {
+    const high = card({ id: 'high', members: [member('a', { stars: 100 }), member('b')] })
+    const low = card({ id: 'low', members: [member('a', { stars: 20 }), member('b', { stars: 40 })] })
+    const zero = card({ id: 'zero', members: [member('a', { stars: 0 }), member('b')] })
+    const none = card({ id: 'none', members: [member('a'), member('b')] })
+
+    expect(selectBundles([low, none, zero, high], { sort: 'recommended' }).map((item) => item.id))
+      .toEqual(['high', 'low', 'zero', 'none'])
   })
 
-  // §5.6: `coverage < 0.5` does not take part in "hottest". Without this, one
-  // measured member out of six could outrank a bundle measured across all.
-  it('excludes thin-coverage bundles from the hotness ranking', () => {
-    const thin = card({ id: 'thin', score: { hotness: 999, freshnessDays: 0, coverage: 0.3 } })
-    const solid = card({ id: 'solid', score: { hotness: 8, freshnessDays: 0, coverage: 1 } })
-    expect(selectBundles([thin, solid], { sort: 'hottest' }).map((item) => item.id))
-      .toEqual(['solid', 'thin'])
+  it('ranks hottest bundles by average member downloads', () => {
+    const high = card({ id: 'high', members: [member('a', { downloads: 900 }), member('b')] })
+    const low = card({ id: 'low', members: [member('a', { downloads: 100 }), member('b', { downloads: 300 })] })
+    const zero = card({ id: 'zero', members: [member('a', { downloads: 0 }), member('b')] })
+    const none = card({ id: 'none', members: [member('a'), member('b')] })
+
+    expect(selectBundles([low, none, zero, high], { sort: 'hottest' }).map((item) => item.id))
+      .toEqual(['high', 'low', 'zero', 'none'])
   })
 
   it('filters on the secondary category, which only exists under its primary', () => {
@@ -375,4 +419,3 @@ describe('warningCapabilities', () => {
     expect(warningCapabilities(card({ capabilitySummary: ['llm'] }))).toEqual([])
   })
 })
-

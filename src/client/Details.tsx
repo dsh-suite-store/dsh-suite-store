@@ -28,6 +28,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
+import { memberMetricSummary } from '../catalog/types.ts'
 import type { BundleCard, BundleDetail, LocalizedText } from '../catalog/types.ts'
 import type { MemberRecord, OperationKind } from '../install/operation.ts'
 import { BundleIcon } from './BundleIcon.tsx'
@@ -39,6 +40,7 @@ import {
   CAPABILITY_GROUPS,
   capabilityGroupOf,
   capabilitySentence,
+  formatCompactCount,
   inlineRuns,
   installedCount,
   markdownBlocks,
@@ -48,7 +50,7 @@ import type { CapabilityGroupKey, InlineRun, MarkdownBlock, PreflightResponse } 
 import { fill, t as copy } from './copy.ts'
 import { wrapTab } from './modal-focus.ts'
 import type { CopyKey, Locale } from './copy.ts'
-import { Button, Checkbox, Switch, formatDate } from './ui.tsx'
+import { Button, Checkbox, Switch } from './ui.tsx'
 import { primaryLabel, secondaryLabel } from './Card.tsx'
 import css from './Store.module.css'
 
@@ -206,6 +208,8 @@ export function DetailsDialog(props: DetailsDialogProps): ReactNode {
     () => new Set((failedMembers ?? []).filter((m) => m.state === 'needs-restart').map((m) => m.key)),
     [failedMembers],
   )
+  const starTotal = useMemo(() => memberMetricSummary(card.members, 'stars').total, [card.members])
+  const downloadTotal = useMemo(() => memberMetricSummary(card.members, 'downloads').total, [card.members])
 
   useEffect(() => {
     let live = true
@@ -409,12 +413,26 @@ export function DetailsDialog(props: DetailsDialogProps): ReactNode {
               <span>{card.id}</span>
               <span className={css.bylineDot}>·</span>
               <span>v{card.version}</span>
+              {downloadTotal === null ? null : (
+                <>
+                  <span className={css.bylineDot}>·</span>
+                  <span className={css.bylineStat} title={copy('totalDownloads', locale)}>
+                    <span aria-hidden>↓</span>
+                    {formatCompactCount(downloadTotal)}
+                  </span>
+                </>
+              )}
+              {starTotal === null ? null : (
+                <>
+                  <span className={css.bylineDot}>·</span>
+                  <span className={css.bylineStat} title={copy('totalStars', locale)}>
+                    <span aria-hidden>★</span>
+                    {formatCompactCount(starTotal)}
+                  </span>
+                </>
+              )}
               <span className={css.bylineDot}>·</span>
               <span>{card.owner}</span>
-              <span className={css.bylineDot}>·</span>
-              <span>
-                {fill('cardUpdated', locale, { date: formatDate(card.updatedAt, locale) })}
-              </span>
             </div>
             {/* Category and the tested-with label are one line of identity, not
                 reference material: §8.3 wants them visible without opening a
@@ -584,15 +602,21 @@ export function DetailsDialog(props: DetailsDialogProps): ReactNode {
                                   : copy('memberHere', locale)}
                               </span>
                             ) : null}
+                            {member.downloads === undefined ? null : (
+                              <span className={css.memberItemMetric} title={copy('memberDownloads', locale)}>
+                                <span aria-hidden>↓</span>
+                                {formatCompactCount(member.downloads)}
+                              </span>
+                            )}
                             {member.stars === undefined ? null : (
-                              <span className={css.memberItemStars} title={copy('memberStars', locale)}>
+                              <span className={css.memberItemMetric} title={copy('memberStars', locale)}>
                                 <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true">
                                   <path
                                     d="M6 1.2l1.5 3 3.3.5-2.4 2.3.6 3.3L6 8.75 3 10.3l.6-3.3L1.2 4.7l3.3-.5z"
                                     fill="currentColor"
                                   />
                                 </svg>
-                                {formatStars(member.stars)}
+                                {formatCompactCount(member.stars)}
                               </span>
                             )}
                           </div>
@@ -788,8 +812,7 @@ export function DetailsDialog(props: DetailsDialogProps): ReactNode {
                       <dd>{detail.testedWith}</dd>
                     </>
                   )}
-                  <dt>{copy('infoUpdated', locale)}</dt>
-                  <dd>{formatDate(card.updatedAt, locale)}</dd>
+
                 </dl>
                 {/* §8.3: on the desktop the install is not this plugin's work —
                     the host's own plugin manager performs it, and saying so is
@@ -1155,11 +1178,3 @@ export function memberBlurb(
   if (reason !== '') return { text: reason, fromAuthor: true }
   return { text: description, fromAuthor: false }
 }
-
-/** 35300 -> 35.3k, so a five-digit count does not widen the row. */
-function formatStars(count: number): string {
-  if (count < 1000) return String(count)
-  return `${(count / 1000).toFixed(1)}k`
-}
-
-

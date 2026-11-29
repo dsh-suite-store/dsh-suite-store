@@ -808,6 +808,15 @@
   margin-right: 8px;
 }
 
+.metaStat,
+.bylineStat {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--st-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
 .actions {
   display: flex;
   align-items: center;
@@ -2165,7 +2174,7 @@
   line-height: 15px;
 }
 
-.memberItemStars {
+.memberItemMetric {
   display: inline-flex;
   align-items: center;
   gap: 3px;

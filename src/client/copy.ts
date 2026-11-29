@@ -55,6 +55,9 @@ export const COPY = {
   errorCancel: { zh: '无法停止：{reason}', en: 'Could not stop: {reason}' },
   errorUninstall: { zh: '卸载没有完成：{reason}', en: 'Uninstall did not finish: {reason}' },
   memberStars: { zh: 'GitHub 星数', en: 'GitHub stars' },
+  memberDownloads: { zh: '下载量', en: 'Downloads' },
+  totalStars: { zh: '总 Star 数', en: 'Total stars' },
+  totalDownloads: { zh: '总下载量', en: 'Total downloads' },
   memberWhy: { zh: '推荐理由', en: 'why it is here' },
   errorBoundaryTitle: { zh: '商店页面出错了', en: 'The store page hit an error' },
   errorBoundaryText: {
@@ -381,9 +384,13 @@ export const COPY = {
    * tracks no install counts, so without the note "hottest" reads as "most
    * installed", which is a claim the catalog cannot make.
    */
-  hotnessNote: {
-    zh: '按插件热度聚合，非本包安装量',
-    en: 'Aggregated from member plugin popularity, not this bundle’s install count',
+  sortStarsNote: {
+    zh: '推荐按成员插件的平均 GitHub Star 数排序',
+    en: 'Recommended ranks by average member GitHub stars',
+  },
+  sortDownloadsNote: {
+    zh: '最热按成员插件的平均下载数排序',
+    en: 'Hottest ranks by average member downloads',
   },
   // ── suite submission ───────────────────────────────────────────────
   submitSuite: { zh: '申请收录整合包', en: 'Submit a suite' },

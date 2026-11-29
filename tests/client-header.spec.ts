@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   STORE_REPOSITORY_URL,
+  formatCompactCount,
   pluginIdentity,
   pluginVersionLabel,
 } from '../src/client/store-data.ts'
@@ -19,5 +20,12 @@ describe('store header metadata', () => {
 
   it('links to the canonical GitHub repository', () => {
     expect(STORE_REPOSITORY_URL).toBe('https://github.com/dsh-suite-store/dsh-suite-store')
+  })
+
+  it('formats aggregate popularity like the marketplace', () => {
+    expect(formatCompactCount(0)).toBe('0')
+    expect(formatCompactCount(999)).toBe('999')
+    expect(formatCompactCount(8700)).toBe('8.7k')
+    expect(formatCompactCount(3_600_000)).toBe('3.6M')
   })
 })

@@ -67,4 +67,14 @@ describe('the copy table', () => {
     expect(fill('errorLoad', 'en', { reason: 'offline' })).toBe('Could not load the catalog: offline')
     expect(fill('errorLoad', 'zh', { reason: '离线' })).toBe('目录加载失败：离线')
   })
-})
+
+  it('keeps sort notes to the sorting basis only', () => {
+    expect(COPY.sortStarsNote).toEqual({
+      zh: '推荐按成员插件的平均 GitHub Star 数排序',
+      en: 'Recommended ranks by average member GitHub stars',
+    })
+    expect(COPY.sortDownloadsNote).toEqual({
+      zh: '最热按成员插件的平均下载数排序',
+      en: 'Hottest ranks by average member downloads',
+    })
+  })})
