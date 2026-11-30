@@ -719,6 +719,9 @@
 }
 
 .cardId {
+  /* The icon and its gap indent the title block; pull only this identity line
+     back to the card's content edge without moving the title or icon. */
+  margin-left: -32px;
   font-size: 11px;
   line-height: 16px;
   color: var(--dsw-alias-label-tertiary, #8b93a1);
@@ -821,7 +824,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 2px;
+  /* Cards stretch to the row height; this pins the install controls to the
+     bottom-left without reordering the content above them. */
+  margin-top: auto;
 }
 
 .actionGrow {
